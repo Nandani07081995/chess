@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Chess Game — Start</title>
+<style>
+  :root{
+    --light:#f0d9b5;
+    --dark:#b58863;
+    --accent:#7b4f2f;
+    --board-gap:8px;
+  }
+  html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial;}
+  body{display:flex;align-items:center;justify-content:center;background:#f7f3ef;color:#222;padding:20px;box-sizing:border-box;}
+  .container{max-width:1000px;width:100%;display:flex;flex-direction:column;gap:16px;align-items:center;}
+  header{width:100%;display:flex;gap:12px;align-items:center;justify-content:center;flex-direction:column;}
+  header img{max-width:260px;width:100%;height:auto;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.12);}
+  h1{margin:0;font-size:1.6rem;color:var(--accent);letter-spacing:0.6px}
+  .card{width:100%;background:#fff;border-radius:12px;padding:16px;box-shadow:0 6px 30px rgba(0,0,0,0.06);display:flex;flex-direction:column;align-items:center;}
+  /* Start screen */
+  #start-screen{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;}
+  .big-btn{background:linear-gradient(180deg,#f08a3f,#ce5d16);border:none;color:#fff;font-weight:700;padding:14px 22px;border-radius:10px;font-size:1.1rem;box-shadow:0 8px 24px rgba(204,94,22,0.24);cursor:pointer;width:280px;max-width:80%}
+  .big-btn:active{transform:translateY(1px)}
+  /* Board area */
+  #game-area{display:none;width:100%;align-items:center;flex-direction:column;gap:12px;}
+  .board-wrap{display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px;background:linear-gradient(180deg,rgba(0,0,0,0.03),transparent);border-radius:12px;}
+  .board{
+    display:grid;
+    grid-template-columns:repeat(8,1fr);
+    grid-template-rows:repeat(8,1fr);
+    gap:0;
+    border-radius:8px;
+    overflow:hidden;
+    touch-action: manipulation;
+  }
+  /* responsive size: board is square, based on viewport */
+  .board{width:min(90vw,680px);height:min(90vw,680px);max-width:680px;max-height:680px;}
+  .square{
+    display:flex;align-items:center;justify-content:center;font-size:calc(min(6vw,64px));
+    user-select:none;-webkit-user-select:none; -webkit-touch-callout:none;
+  }
+  .sq-light{background:var(--light)}
+  .sq-dark{background:var(--dark)}
+  .piece{cursor:pointer;line-height:1;margin:0;padding:0;display:block;transform:translateY(2%);}
+  .square.highlight{outline:4px solid rgba(255,215,115,0.45);box-sizing:border-box;}
+  .square.last-move{box-shadow:inset 0 0 0 4px rgba(120,200,255,0.12);}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;}
+  .small-btn{padding:8px 12px;border-radius:8px;border:1px solid #ddd;background:#fff;cursor:pointer}
+  .info{font-size:0.95rem;color:#444}
+  footer{font-size:0.8rem;color:#666;margin-top:8px;padding-bottom:6px}
+  /* mobile tweaks */
+  @media (max-width:420px){
+    .big-btn{font-size:1rem;padding:12px 16px}
+    .board{width:92vw;height:92vw}
+    .piece{font-size:calc(8vw)}
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <!-- the provided image is available in the environment at /mnt/data/... -->
+      <img src="/mnt/data/20003d68-cd2c-4518-925d-590ef7e70443.png" alt="chess screenshot">
+      <h1>Chess — Practice & Play</h1>
+      <div style="color:#555">Mobile friendly, two-player local game</div>
+    </header>
+
+    <div class="card" id="start-card">
+      <div id="start-screen">
+        <div style="font-weight:700;font-size:1.05rem">Welcome</div>
+        <div style="text-align:center;color:#555;max-width:560px">
+          Click <strong>Start Game</strong> to begin a fresh board. Tap a piece to select, then tap the destination square to move. White starts.
+        </div>
+        <button class="big-btn" id="start-btn">Start Game</button>
+      </div>
+
+      <div id="game-area">
+        <div class="controls">
+          <div class="info" id="turn-indicator">Turn: <strong id="turn">White</strong></div>
+          <button class="small-btn" id="reset-btn">Reset</button>
+          <button class="small-btn" id="flip-btn">Flip Board</button>
+          <button class="small-btn" id="undo-btn">Undo</button>
+        </div>
+
+        <div class="board-wrap">
+          <div id="board" class="board" role="grid" aria-label="Chessboard"></div>
+        </div>
+
+        <div style="display:flex;gap:12px;align-items:center;justify-content:center;margin-top:6px">
+          <div class="info">Tap a piece → Tap destination. Promotions auto-queen.</div>
+        </div>
+      </div>
+    </div>
+
+    <footer>Built-in chess move rules (no castling/en-passant/checkmate detection). Have fun!</footer>
+  </div>
+
+<script>
+/*
+ Simple Chess Game (single file)
+ - Two-player local play
+ - Basic legal move enforcement per piece
+ - Pawn promotion to Queen auto
+ - No castling / en-passant / check detection
+ - Undo support
+*/
+
+const UNICODE = {
+  'p': {'w':'♙','b':'♟'},
+  'r': {'w':'♖','b':'♜'},
+  'n': {'w':'♘','b':'♞'},
+  'b': {'w':'♗','b':'♝'},
+  'q': {'w':'♕','b':'♛'},
+  'k': {'w':'♔','b':'♚'}
+};
+
+let boardElem = document.getElementById('board');
+let startBtn = document.getElementById('start-btn');
+let startCard = document.getElementById('start-card');
+let startScreen = document.getElementById('start-screen');
+let gameArea = document.getElementById('game-area');
+let turnIndicator = document.getElementById('turn');
+let resetBtn = document.getElementById('reset-btn');
+let flipBtn = document.getElementById('flip-btn');
+let undoBtn = document.getElementById('undo-btn');
+
+let board = []; // 8x8, row 0 = rank 8, row7 = rank1
+let selected = null; // {r,c}
+let currentTurn = 'w';
+let flipped = false;
+let history = [];
+
+function deepCopyBoard(b){
+  return b.map(row => row.map(cell => cell ? {...cell} : null));
+}
+
+function initDefaultBoard(){
+  // ranks 8 -> 1
+  const rows = [
+    ['r','n','b','q','k','b','n','r'],
+    ['p','p','p','p','p','p','p','p'],
+    [null,null,null,null,null,null,null,null],
+    [null,null,null,null,null,null,null,null],
+    [null,null,null,null,null,null,null,null],
+    [null,null,null,null,null,null,null,null],
+    ['P','P','P','P','P','P','P','P'],
+    ['R','N','B','Q','K','B','N','R']
+  ];
+  board = [];
+  for(let r=0;r<8;r++){
+    board[r]=[];
+    for(let c=0;c<8;c++){
+      let ch = rows[r][c];
+      if(!ch) board[r][c]=null;
+      else {
+        let color = (ch === ch.toUpperCase()) ? 'w':'b';
+        board[r][c] = {type: ch.toLowerCase(), color};
+      }
+    }
+  }
+  currentTurn='w';
+  selected=null;
+  history=[];
+  renderBoard();
+  updateTurn();
+}
+
+function renderBoard(){
+  boardElem.innerHTML='';
+  // determine display order depending on flipped
+  let rows = [...Array(8).keys()];
+  let cols = [...Array(8).keys()];
+  if(flipped){
+    rows = rows.reverse();
+    cols = cols.reverse();
+  }
+  for(let rIdx=0;rIdx<8;rIdx++){
+    for(let cIdx=0;cIdx<8;cIdx++){
+      let r = rows[rIdx];
+      let c = cols[cIdx];
+      let sq = document.createElement('div');
+      sq.classList.add('square');
+      // light/dark pattern: a1 is dark? Traditional: a1 is dark (bottom-left black). But we map; pick pattern to match screenshot: let's use light on bottom-left for clarity
+      let light = ((r + c) % 2 === 0);
+      sq.classList.add(light ? 'sq-light' : 'sq-dark');
+      // mark last move class if needed
+      sq.dataset.r = r; sq.dataset.c = c;
+      let cell = board[r][c];
+      if(cell){
+        let p = document.createElement('div');
+        p.className='piece';
+        p.textContent = UNICODE[cell.type][cell.color];
+        p.dataset.r = r; p.dataset.c = c;
+        // make pointer events pass to square
+      }
+      // click handlers
+      sq.addEventListener('click', onSquareClick);
+      // append piece if exists
+      if(cell){
+        let el = document.createElement('div');
+        el.className='piece';
+        el.textContent = UNICODE[cell.type][cell.color];
+        el.style.fontSize = 'calc(7vw)';
+        // override font-size for large screens via CSS, but inline OK
+        sq.appendChild(el);
+      }
+      boardElem.appendChild(sq);
+    }
+  }
+  // adjust piece sizing via CSS variable for better fit
+  // apply highlights if selected
+  applyHighlights();
+}
+
+function updateTurn(){
+  turnIndicator.textContent = currentTurn === 'w' ? 'White' : 'Black';
+}
+
+function onSquareClick(e){
+  const sq = e.currentTarget;
+  const r = parseInt(sq.dataset.r,10);
+  const c = parseInt(sq.dataset.c,10);
+  const cell = board[r][c];
+  if(selected){
+    // if click same square, deselect
+    if(selected.r===r && selected.c===c){
+      selected = null;
+      applyHighlights();
+      return;
+    }
+    // attempt move
+    let moved = tryMove(selected.r, selected.c, r, c);
+    if(moved){
+      selected = null;
+      renderBoard();
+      return;
+    } else {
+      // if target is player's own piece, change selection
+      if(cell && cell.color === currentTurn){
+        selected = {r,c};
+        applyHighlights();
+        return;
+      }
+      // else keep selection (invalid move)
+      // flash highlight
+      flashInvalid(sq);
+      return;
+    }
+  } else {
+    // nothing selected yet: if there is a piece of currentTurn, select it
+    if(cell && cell.color === currentTurn){
+      selected = {r,c};
+      applyHighlights();
+      return;
+    }
+    // else do nothing
+  }
+}
+
+function flashInvalid(element){
+  element.classList.add('highlight');
+  setTimeout(()=> element.classList.remove('highlight'),300);
+}
+
+function applyHighlights(){
+  // clear existing
+  document.querySelectorAll('.square').forEach(sq => sq.classList.remove('highlight','last-move'));
+  if(selected){
+    // highlight selected square
+    document.querySelectorAll('.square').forEach(sq=>{
+      if(parseInt(sq.dataset.r)==selected.r && parseInt(sq.dataset.c)==selected.c) sq.classList.add('highlight');
+    });
+    // highlight legal moves
+    let moves = legalMoves(selected.r, selected.c);
+    moves.forEach(m=>{
+      document.querySelectorAll('.square').forEach(sq=>{
+        if(parseInt(sq.dataset.r)==m.r && parseInt(sq.dataset.c)==m.c) sq.classList.add('last-move');
+      });
+    });
+  }
+}
+
+function tryMove(r1,c1,r2,c2){
+  const src = board[r1][c1];
+  if(!src) return false;
+  const moves = legalMoves(r1,c1);
+  if(!moves.some(m=>m.r===r2 && m.c===c2)) return false;
+  // save history
+  history.push({board:deepCopyBoard(board), turn: currentTurn});
+  // perform move
+  board[r2][c2] = board[r1][c1];
+  board[r1][c1] = null;
+  // handle pawn promotion: if pawn reaches opposite end
+  if(board[r2][c2].type === 'p'){
+    if(board[r2][c2].color === 'w' && r2===0){
+      board[r2][c2].type = 'q';
+    } else if(board[r2][c2].color === 'b' && r2===7){
+      board[r2][c2].type = 'q';
+    }
+  }
+  // switch turn
+  currentTurn = currentTurn === 'w' ? 'b' : 'w';
+  updateTurn();
+  renderBoard();
+  return true;
+}
+
+// Basic move generator (no check detection). Returns array of {r,c}
+function legalMoves(r,c){
+  const cell = board[r][c];
+  if(!cell) return [];
+  const type = cell.type;
+  const color = cell.color;
+  let moves = [];
+  const addIf = (rr,cc) => {
+    if(rr<0||rr>7||cc<0||cc>7) return;
+    const dest = board[rr][cc];
+    if(!dest || dest.color !== color) moves.push({r:rr,c:cc});
+  };
+  const slide = (dr,dc) => {
+    let rr = r+dr, cc = c+dc;
+    while(rr>=0 && rr<8 && cc>=0 && cc<8){
+      if(!board[rr][cc]) moves.push({r:rr,c:cc});
+      else { if(board[rr][cc].color !== color) moves.push({r:rr,c:cc}); break; }
+      rr += dr; cc += dc;
+    }
+  };
+  if(type === 'p'){
+    const dir = (color==='w') ? -1 : 1;
+    // single step
+    if(r+dir>=0 && r+dir<=7 && !board[r+dir][c]) moves.push({r:r+dir,c:c});
+    // double step from starting rank
+    const startRank = (color==='w') ? 6 : 1;
+    if(r===startRank && !board[r+dir][c] && !board[r+2*dir][c]) moves.push({r:r+2*dir,c:c});
+    // captures
+    for(let dc of [-1,1]){
+      let rr=r+dir, cc=c+dc;
+      if(rr>=0 && rr<8 && cc>=0 && cc<8){
+        let dest = board[rr][cc];
+        if(dest && dest.color !== color) moves.push({r:rr,c:cc});
+      }
+    }
+    // (no en-passant)
+  } else if(type === 'n'){
+    const steps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+    for(let s of steps) addIf(r+s[0], c+s[1]);
+  } else if(type === 'b'){
+    slide(-1,-1); slide(-1,1); slide(1,-1); slide(1,1);
+  } else if(type === 'r'){
+    slide(-1,0); slide(1,0); slide(0,-1); slide(0,1);
+  } else if(type === 'q'){
+    slide(-1,-1); slide(-1,1); slide(1,-1); slide(1,1);
+    slide(-1,0); slide(1,0); slide(0,-1); slide(0,1);
+  } else if(type === 'k'){
+    for(let dr=-1;dr<=1;dr++) for(let dc=-1;dc<=1;dc++){
+      if(dr===0 && dc===0) continue;
+      addIf(r+dr,c+dc);
+    }
+    // (no castling)
+  }
+  return moves;
+}
+
+// Controls
+startBtn.addEventListener('click', ()=>{
+  startScreen.style.display='none';
+  gameArea.style.display='flex';
+  initDefaultBoard();
+});
+
+resetBtn.addEventListener('click', ()=>{
+  if(confirm('Reset the board to initial position?')) initDefaultBoard();
+});
+
+flipBtn.addEventListener('click', ()=>{
+  flipped = !flipped;
+  renderBoard();
+});
+
+undoBtn.addEventListener('click', ()=>{
+  if(history.length===0) return alert('Nothing to undo');
+  const last = history.pop();
+  board = deepCopyBoard(last.board);
+  currentTurn = last.turn;
+  selected=null;
+  renderBoard();
+  updateTurn();
+});
+
+// initialize UI to show only start
+(function(){
+  gameArea.style.display='none';
+})();
+
+</script>
+</body>
+</html>
